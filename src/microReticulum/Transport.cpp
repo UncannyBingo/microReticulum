@@ -540,6 +540,7 @@ DestinationEntry empty_destination_entry;
 		return;
 	}
 	std::vector<StampJob> stamps_ready;
+	std::vector<Link> failed_links;
 	try {
 			// Process background proof-of-work stamp generation with a
 			// bounded time budget per tick so the jobs loop stays
@@ -566,7 +567,7 @@ DestinationEntry empty_destination_entry;
 							}
 							else if (job._type == StampJobType::LINK_KEY) {
 								WARNINGF("Stamp generation timed out for link request to %s", job._destination_hash.toHex().c_str());
-								job._link.stamp_failed();
+								failed_links.push_back(job._link);
 							}
 							iter = _stamp_jobs.erase(iter);
 							continue;
@@ -601,6 +602,12 @@ DestinationEntry empty_destination_entry;
 	}
 	catch (const std::exception& e) {
 		ERRORF("jobs: failed to process stamp jobs: %s", e.what());
+	}
+
+	// The closed callback may open another link, which adds a stamp job, so
+	// it can only run once the loop above has finished with the list
+	for (Link& link : failed_links) {
+		link.stamp_failed();
 	}
 
 	// Emit announces for completed destination stamps

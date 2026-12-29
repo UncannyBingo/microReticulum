@@ -92,6 +92,28 @@ void testLinkRequestIsStampedWhenNoCostWasAnnounced() {
 	}
 }
 
+static RNS::Destination* retry_to = nullptr;
+static std::vector<RNS::Link> retries;
+
+static void retry(RNS::Link& link) {
+	for (int i = 0; i < 8; ++i) retries.push_back(RNS::Link(*retry_to));
+}
+
+// Opening links from the closed callback adds to the list of stamp jobs, which
+// must not be in use at that moment. Only a memory checker shows this reliably.
+void testLinkCanBeRetriedWhenItsStampTimesOut() {
+	RNS::Transport::set_stamp_values(COST, COST, 40, COST, COST);
+	RNS::Identity identity(true);
+	RNS::Destination remote(identity, RNS::Type::Destination::OUT, RNS::Type::Destination::SINGLE, "test", "retry");
+	RNS::Identity::remember(RNS::Cryptography::random(32), remote.hash(), identity.get_public_key());
+	retry_to = &remote;
+
+	RNS::Link link(remote, nullptr, retry);
+	run(RNS::Type::Transport::LINK_STAMP_TIMEOUT + 1);
+	TEST_ASSERT_EQUAL(RNS::Type::Link::CLOSED, link.status());
+	TEST_ASSERT_EQUAL(8, retries.size());
+}
+
 void setUp(void) {}
 void tearDown(void) {}
 
@@ -116,5 +138,6 @@ int main(void) {
 	RUN_TEST(testEveryPathRequestIsSentOnce);
 	RUN_TEST(testLinkRequestIsStampedWhenNoCostWasAnnounced);
 	RUN_TEST(testPathRequestDoesNotWaitForAnnounceStamp);
+	RUN_TEST(testLinkCanBeRetriedWhenItsStampTimesOut);
 	return UNITY_END();
 }
