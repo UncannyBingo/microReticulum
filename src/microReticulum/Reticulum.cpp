@@ -530,8 +530,11 @@ void Reticulum::get_packet_q(const Bytes& packet_hash) const {
 			Bytes buf;
 			if (OS::read_file(time_offset_path, buf) == 8) {
 				uint64_t offset = *(uint64_t*)buf.data();
-				// CBA Set a reasonable limit of persisted time
-				if (offset > 4294967295) {
+				// Set a reasonable limit of persisted time. This is milliseconds of
+				// accumulated uptime, so a 32-bit limit is reached after 49.7 days and
+				// would restart the clock, making peers ignore our announces as old.
+				const uint64_t max_offset = 20ULL * 365 * 24 * 60 * 60 * 1000;	// 20 years
+				if (offset > max_offset) {
 					WARNINGF("Discarding potentially corrupt time offset of %llu read from file", offset);
 					return false;
 				}
