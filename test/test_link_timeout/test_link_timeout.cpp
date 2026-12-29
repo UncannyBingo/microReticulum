@@ -6,6 +6,11 @@
 #include "microReticulum/Cryptography/X25519.h"
 #include "microReticulum/Cryptography/Ed25519.h"
 
+#ifndef ARDUINO
+#include <stdlib.h>
+#include <unistd.h>
+#endif
+
 #ifndef RNS_BLOCK_UNRESPONSIVE_ANNOUNCE
 #define RNS_BLOCK_UNRESPONSIVE_ANNOUNCE 1
 #endif
@@ -87,7 +92,11 @@ static void request_path(const RNS::Bytes& destination_hash) {
 	raw.append(control.hash());
 	raw.append(&context, 1);
 	raw.append(destination_hash);
+	raw.append(server.hash());	// stands in for the sender's transport ID
 	raw.append(tag_bytes, sizeof(tag_bytes));
+	// Any stamp will do, because main() sets the costs to 0
+	uint8_t extension[2 + RNS::Type::Identity::STAMPLENGTH] = {RNS::Type::Identity::EXTPAYLOADMARKER};
+	raw.append(extension, sizeof(extension));
 	radio.handle_incoming(raw);
 }
 
@@ -207,10 +216,16 @@ void tearDown(void) {}
 
 int runUnityTests(void) {
 	RNS::loglevel(RNS::LOG_WARNING);
+#ifndef ARDUINO
+	// Everything here is written relative to the working directory
+	char dir[] = "/tmp/test_link_timeout.XXXXXX";
+	if (!mkdtemp(dir) || chdir(dir) != 0) return 1;
+#endif
 	microStore::FileSystem filesystem{microStore::Adapters::UniversalFileSystem()};
 	filesystem.init();
 	OS::register_filesystem(filesystem);
 	RNS::Transport::path_table_maxsize(50);
+	RNS::Transport::set_stamp_values(0, 0, 0, 0, 0);
 	RNS::Transport::register_interface(radio);
 	reticulum = RNS::Reticulum();
 	reticulum.transport_enabled(true);
