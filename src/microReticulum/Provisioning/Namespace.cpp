@@ -18,10 +18,9 @@ namespace RNS { namespace Provisioning {
 
 	bool Namespace::add_field(Field f) {
 		if (_id_index.count(f.id) != 0) return false;
-		if (!f.name.empty() && _name_index.count(f.name) != 0) return false;
+		if (!f.name.empty() && find_field(f.name.c_str()) != nullptr) return false;
 		size_t idx = _fields.size();
 		_id_index[f.id] = idx;
-		if (!f.name.empty()) _name_index[f.name] = idx;
 		// Seed working from the live runtime when a getter is registered;
 		// otherwise from the field's declared default. Keeps working in sync
 		// with effective() from boot — without this, a getter that reports a
@@ -41,9 +40,12 @@ namespace RNS { namespace Provisioning {
 
 	const Field* Namespace::find_field(const char* name) const {
 		if (!name) return nullptr;
-		auto it = _name_index.find(name);
-		if (it == _name_index.end()) return nullptr;
-		return &_fields[it->second];
+		// A linear search, because an index by name costs about 40 bytes of heap
+		// per field and namespaces are small.
+		for (const Field& f : _fields) {
+			if (!f.name.empty() && f.name == name) return &f;
+		}
+		return nullptr;
 	}
 
 	Value Namespace::working(fid_t field_id) const {

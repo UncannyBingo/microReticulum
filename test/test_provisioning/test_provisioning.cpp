@@ -242,6 +242,24 @@ void test_register_and_lookup(void) {
 	TEST_ASSERT_NULL(ns->find_field((uint16_t)9999));
 }
 
+void test_fields_hold_no_spare_capacity(void) {
+	fresh_provisioning(g_test_root);
+	for (const auto& ns : Provisioner::instance().registry().namespaces()) {
+		TEST_ASSERT_EQUAL(ns->fields().size(), ns->fields().capacity());
+	}
+}
+
+void test_field_names_stay_unique(void) {
+	fresh_provisioning(g_test_root);
+	Namespace* ns = Provisioner::instance().registry().find(CUSTOM_NS_ID);
+	Field f;
+	f.id = 9998;
+	f.name = "level";
+	TEST_ASSERT_FALSE(ns->add_field(f));
+	TEST_ASSERT_EQUAL(CUSTOM_INT, ns->find_field("level")->id);
+	TEST_ASSERT_NULL(ns->find_field("no such field"));
+}
+
 void test_default_values(void) {
 	fresh_provisioning(g_test_root);
 	auto& p = Provisioner::instance();
@@ -2293,6 +2311,8 @@ int runUnityTests(void) {
 	Utilities::OS::register_filesystem(filesystem);
 
 	RUN_TEST(test_register_and_lookup);
+	RUN_TEST(test_fields_hold_no_spare_capacity);
+	RUN_TEST(test_field_names_stay_unique);
 	RUN_TEST(test_default_values);
 	RUN_TEST(test_set_draft_independent_of_working);
 	RUN_TEST(test_commit_promotes_and_invokes_live_setter);

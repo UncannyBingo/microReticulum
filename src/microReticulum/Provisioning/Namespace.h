@@ -51,6 +51,9 @@ namespace RNS { namespace Provisioning {
 		// Append a field. Returns false if id or name is already taken.
 		bool add_field(Field f);
 
+		// Release the spare capacity left by adding fields one at a time.
+		void trim_fields() { _fields.shrink_to_fit(); }
+
 		const Field* find_field(fid_t id) const;
 		const Field* find_field(const char* name) const;
 
@@ -126,7 +129,6 @@ namespace RNS { namespace Provisioning {
 		nid_t _parent_id = 0;
 		std::vector<Field> _fields;
 		std::unordered_map<fid_t, size_t> _id_index;
-		std::unordered_map<fstring_t, size_t> _name_index;
 		std::unordered_map<fid_t, Value> _working;
 		std::unordered_map<fid_t, Value> _draft;
 		CommitCallback _on_commit;

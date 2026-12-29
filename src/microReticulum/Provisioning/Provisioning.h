@@ -278,7 +278,9 @@ namespace RNS { namespace Provisioning {
 			return _build_scope.empty() ? nullptr : _build_scope.back();
 		}
 		void pop_build_scope() {
-			if (!_build_scope.empty()) _build_scope.pop_back();
+			if (_build_scope.empty()) return;
+			_build_scope.back()->trim_fields();
+			_build_scope.pop_back();
 		}
 		void push_build_scope(Namespace* ns) { _build_scope.push_back(ns); }
 		bool build_scope_empty() const { return _build_scope.empty(); }
