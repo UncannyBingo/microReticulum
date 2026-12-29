@@ -502,7 +502,7 @@ DestinationEntry empty_destination_entry;
 
 	std::vector<Packet> outgoing;
 	std::map<Bytes, Interface> path_requests;	// destination_hash -> blocked_interface ({NONE} = no interface to avoid)
-	// Links whose resource watchdogs must be pumped. Ticking may send
+	// Links to check for timeouts and pump for resource retries. This may send
 	// packets (e.g. resource advertisement retries) through
 	// Transport::outbound(), which spins while _jobs_running is set, so the
 	// tick must happen after _jobs_running is cleared (same as `outgoing`).
@@ -546,6 +546,9 @@ DestinationEntry empty_destination_entry;
 						}
 
 						_pending_links.erase(link);
+					}
+					else {
+						links_to_tick.push_back(link);
 					}
 				}
 				std::set<Link> active_links(_active_links);
@@ -601,6 +604,7 @@ DestinationEntry empty_destination_entry;
 			// Process announces needing retransmission
 			if (OS::time() > (_announces_last_checked + _announces_check_interval)) {
 				std::vector<Bytes> completed_announces;
+				std::vector<Bytes> reinsert_announces;
 				for (auto& [destination_hash, announce_entry] : _announce_table) {
 					if (announce_entry._retries > 0 && announce_entry._retries >= Type::Transport::LOCAL_REBROADCASTS_MAX) {
 						TRACEF("Completed announce processing for %s, local rebroadcast limit reached", destination_hash.toHex().c_str());
@@ -668,24 +672,30 @@ TRACEF("announce_destination: %s", announce_destination.hash().toHex().c_str());
 								// is temporarily held, and then reinserted when the path
 								// request has been served to the peer.
 								//p if destination_hash in Transport.held_announces:
-								auto iter =_held_announces.find(destination_hash);
-								if (iter != _held_announces.end()) {
-									//p held_entry = Transport.held_announces.pop(destination_hash)
-									auto held_entry = (*iter).second;
-									_held_announces.erase(iter);
-									//p Transport.announce_table[destination_hash] = held_entry
-									//_announce_table[destination_hash] = held_entry;
-									//_announce_table.insert_or_assign({destination_hash, held_entry});
-									_announce_table.erase(destination_hash);
-									// CBA ACCUMULATES
-									_announce_table.insert({destination_hash, held_entry});
-									DEBUG("Reinserting held announce into table");
-									// CBA IMMEDIATE CULL
-									cull_announce_table();
+								// DIVERGENCE: Put back after the loop. Doing it here would
+								// erase the entry this loop is on.
+								if (_held_announces.find(destination_hash) != _held_announces.end()) {
+									reinsert_announces.push_back(destination_hash);
 								}
 							}
 						}
 					}
+				}
+
+				for (const auto& destination_hash : reinsert_announces) {
+					auto iter = _held_announces.find(destination_hash);
+					if (iter == _held_announces.end()) continue;
+					//p held_entry = Transport.held_announces.pop(destination_hash)
+					//p Transport.announce_table[destination_hash] = held_entry
+					_announce_table.erase(destination_hash);
+					// CBA ACCUMULATES
+					_announce_table.insert({destination_hash, (*iter).second});
+					_held_announces.erase(iter);
+					DEBUG("Reinserting held announce into table");
+				}
+				if (!reinsert_announces.empty()) {
+					// CBA IMMEDIATE CULL
+					cull_announce_table();
 				}
 
 				for (const auto& destination_hash : completed_announces) {
@@ -1074,8 +1084,10 @@ TRACEF("path_request_conditions=%u", path_request_conditions);
 
 	_jobs_running = false;
 
-	// Pump resource watchdogs outside the jobs section (see links_to_tick)
+	// Check timeouts and pump resource watchdogs outside the jobs section
+	// (see links_to_tick)
 	for (auto& link : links_to_tick) {
+		link.check_timeouts();
 		if (link.status() != Type::Link::CLOSED) {
 			link.tick_resources();
 		}
@@ -3609,10 +3621,13 @@ Deregisters an announce handler.
 	return false;
 }
 
+// DIVERGENCE: Only unresponsive paths keep an entry in _path_states. Nothing acts
+// on the difference between the other two states, and an entry for every path
+// adds up to a lot of memory on small boards.
 /*static*/ bool Transport::mark_path_responsive(const Bytes& destination_hash) {
 	DestinationEntry destination_entry;
 	if (_new_path_table.get(destination_hash, destination_entry) && destination_entry) {
-		_path_states[destination_hash] = STATE_RESPONSIVE;
+		_path_states.erase(destination_hash);
 		++_paths_responsive;
 		return true;
 	}
@@ -3622,7 +3637,7 @@ Deregisters an announce handler.
 /*static*/ bool Transport::mark_path_unknown_state(const Bytes& destination_hash) {
 	DestinationEntry destination_entry;
 	if (_new_path_table.get(destination_hash, destination_entry) && destination_entry) {
-		_path_states[destination_hash] = STATE_UNKNOWN;
+		_path_states.erase(destination_hash);
 		++_paths_unknown;
 		return true;
 	}

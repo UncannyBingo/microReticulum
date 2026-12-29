@@ -208,11 +208,12 @@ namespace RNS {
 		double inactive_for();
 		const Identity& get_remote_identity();
 		void had_outbound(bool is_keepalive = false);
-		void teardown();
+		void teardown(bool timed_out = false);
 		void teardown_packet(const Packet& packet);
 		void link_closed();
-		void start_watchdog();
-		void __watchdog_job();
+		// Send keepalives, and close the link if it has gone silent or was never
+		// established. Sends packets, so call it outside the jobs section.
+		void check_timeouts();
 		// Cooperative pump: iterate this link's incoming/outgoing resources
 		// and tick each Resource::__watchdog_job(). Safe to call from
 		// Transport::jobs() — snapshots both sets before pumping so that a

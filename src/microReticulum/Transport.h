@@ -606,7 +606,7 @@ namespace RNS {
 
 		static PathRequestTable _discovery_path_requests;	// A table for keeping track of path requests on behalf of other nodes
 		static BytesList _discovery_pr_tags;	// A table for keeping track of tagged path requests
-		static PathStateTable _path_states;		// A table for keeping track of path states (UNKNOWN/UNRESPONSIVE/RESPONSIVE)
+		static PathStateTable _path_states;		// Paths marked unresponsive. The other states have no entry
 		static PendingDiscoveryPRs _pending_discovery_prs;	// A bounded queue of discovery path requests pending throttled transmission
 		static double _pending_discovery_prs_last_tx;		// Timestamp of last discovery path request transmission
 		static BlackholeTable _blackholed_identities;		// Identity hashes blocked from path-table population
