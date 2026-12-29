@@ -289,13 +289,18 @@ const Resource& Resource::start() {
 
 	// The hash and expected_proof are computed over (user data || random_hash),
 	// NOT over the prefixed payload — see Python Resource.py:441-443.
-	Bytes hash_input = data + _object->_random_hash;
-	_object->_hash            = Identity::full_hash(hash_input);
-	_object->_truncated_hash  = Identity::truncated_hash(hash_input);
+	{
+		Bytes hash_input = data + _object->_random_hash;
+		_object->_hash            = Identity::full_hash(hash_input);
+		_object->_truncated_hash  = Identity::truncated_hash(hash_input);
+	}
 	_object->_expected_proof  = Identity::full_hash(data + _object->_hash);
 	if (_object->_original_hash.size() == 0) {
 		_object->_original_hash = _object->_hash;
 	}
+	// Release each full copy of the data once it is finished with, so that they
+	// aren't all held while the parts are built and advertised
+	data.clear();
 
 	// Resources encrypt their payload themselves so each chunk sits in
 	// the cipher stream contiguously (Python Resource.py:423-428).
@@ -304,6 +309,7 @@ const Resource& Resource::start() {
 	_object->_size       = encrypted.size();
 
 	_object->_uncompressed_data = {Bytes::NONE};
+	payload.clear();
 
 	// Slice the encrypted stream into SDU-sized parts and compute the
 	// hashmap. Mirror Python Resource.py:432-473 — minus the collision
@@ -332,6 +338,7 @@ const Resource& Resource::start() {
 		_object->_hashmap.append(map_hash);
 		_object->_parts.push_back(part);
 	}
+	encrypted.clear();
 
 	this->advertise();
 	return *this;

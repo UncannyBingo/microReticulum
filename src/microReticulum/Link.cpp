@@ -1014,6 +1014,9 @@ void Link::handle_request(const Bytes& request_id, const ResourceRequest& resour
 					// Splice it verbatim so the wire format matches Python's
 					// umsgpack.packb([request_id, response]).
 					Bytes packed_response = pack_response_envelope(request_id, response);
+					// Each copy of a large response counts on a small heap, so
+					// release them as soon as they are finished with
+					response.clear();
 
 					if (packed_response.size() <= MDU) {
 						TRACE("handle_request: Sending response as single packet");
@@ -1022,11 +1025,9 @@ void Link::handle_request(const Bytes& request_id, const ResourceRequest& resour
 					}
 					else {
 						TRACE("handle_request: Sending response as resource");
-						// CBA TODO Determine why unused Resource is created here
-						Resource response_resource = Resource(packed_response, *this)
-							.request_id(request_id)
-							.is_response(true)
-							.start();
+						Resource response_resource(packed_response, *this);
+						packed_response.clear();
+						response_resource.request_id(request_id).is_response(true).start();
 					}
 				}
 			}
